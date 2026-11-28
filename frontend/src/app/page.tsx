@@ -33,7 +33,7 @@ const FEATURES = [
   {
     icon: "⚙",
     title: "Admin-configurable AI",
-    body: "Bring your own OpenAI-compatible provider — Hack Club, OpenAI or any custom endpoint. Keys are encrypted at rest, masked in the UI, and switchable without touching code.",
+    body: "Bring your own OpenAI-compatible provider — OpenAI, Groq, Gemini, OpenRouter, Mistral, Together, Hack Club, or any custom endpoint. Keys are encrypted at rest, masked in the UI, and switchable without a redeploy.",
   },
 ];
 

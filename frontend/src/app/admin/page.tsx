@@ -581,6 +581,58 @@ interface Provider {
   requests_per_minute: number;
 }
 
+const PLATFORM_PRESETS = [
+  {
+    name: "OpenAI",
+    base_url: "https://api.openai.com/v1",
+    model_name: "gpt-4o-mini",
+    embedding_model_name: "text-embedding-3-small",
+    purpose: "both",
+  },
+  {
+    name: "Groq",
+    base_url: "https://api.groq.com/openai/v1",
+    model_name: "llama-3.3-70b-versatile",
+    embedding_model_name: "",
+    purpose: "chat",
+  },
+  {
+    name: "Google Gemini",
+    base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
+    model_name: "gemini-2.0-flash",
+    embedding_model_name: "",
+    purpose: "chat",
+  },
+  {
+    name: "OpenRouter",
+    base_url: "https://openrouter.ai/api/v1",
+    model_name: "openrouter/free",
+    embedding_model_name: "",
+    purpose: "chat",
+  },
+  {
+    name: "Mistral",
+    base_url: "https://api.mistral.ai/v1",
+    model_name: "mistral-small-latest",
+    embedding_model_name: "mistral-embed",
+    purpose: "both",
+  },
+  {
+    name: "Together",
+    base_url: "https://api.together.xyz/v1",
+    model_name: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
+    embedding_model_name: "",
+    purpose: "chat",
+  },
+  {
+    name: "Hack Club",
+    base_url: "https://ai.hackclub.com/proxy/v1",
+    model_name: "openai/gpt-4o-mini",
+    embedding_model_name: "",
+    purpose: "chat",
+  },
+] as const;
+
 function AiConfig() {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [aiStatus, setAiStatus] = useState<Record<string, unknown> | null>(null);
@@ -701,8 +753,11 @@ function AiConfig() {
         <div>
           <h2 className="text-xl font-semibold">AI Configuration</h2>
           <p className="text-sm text-[var(--muted)]">
-            OpenAI-compatible providers — Hack Club, OpenAI, or any custom
-            endpoint. Keys are encrypted at rest and never returned.
+            Any OpenAI-compatible platform: OpenAI, Groq, Gemini, OpenRouter,
+            Mistral, Together, Hack Club, or your own base URL. Keys are
+            encrypted at rest and never returned. A provider stays off until
+            you test it and activate it, so the demo keeps running on the
+            local heuristic if a key has no credits.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -728,6 +783,27 @@ function AiConfig() {
       {showAdd && (
         <Card className="animate-fade-up">
           <h3 className="font-semibold">Add OpenAI-compatible provider</h3>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {PLATFORM_PRESETS.map((preset) => (
+              <button
+                key={preset.name}
+                type="button"
+                className="rounded-full border border-[var(--border)] px-3 py-1 text-xs hover:border-[var(--accent)]"
+                onClick={() =>
+                  setForm({
+                    ...form,
+                    name: preset.name,
+                    base_url: preset.base_url,
+                    model_name: preset.model_name,
+                    embedding_model_name: preset.embedding_model_name,
+                    purpose: preset.purpose,
+                  })
+                }
+              >
+                {preset.name}
+              </button>
+            ))}
+          </div>
           <form onSubmit={create} className="mt-4 grid gap-4 sm:grid-cols-2">
             <Input
               label="Provider name"

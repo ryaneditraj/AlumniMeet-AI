@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Button, Input, Toast, Spinner } from "@/components/ui";
 import { useAuth, homeFor } from "@/lib/auth";
 
@@ -14,6 +14,40 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [warming, setWarming] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      for (let attempt = 0; attempt < 40 && !cancelled; attempt++) {
+        try {
+          const res = await fetch("/api/health");
+          const text = await res.text();
+          const lines = text
+            .split("\n")
+            .map((line) => line.trim())
+            .filter((line) => line.startsWith("{"));
+          const data = JSON.parse(lines[lines.length - 1] || "{}");
+          if (data.demo_ready || data.demo_error) {
+            if (!cancelled) setWarming(false);
+            return;
+          }
+        } catch {
+          /* API still booting or the rewrite target is down */
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      if (!cancelled) setWarming(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function useDemo(address: string) {
+    setEmail(address);
+    setPassword("DemoPass123!");
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -45,6 +79,11 @@ function LoginForm() {
           </p>
 
           <form onSubmit={onSubmit} className="mt-6 space-y-4">
+            {warming && (
+              <p className="text-sm text-[var(--muted)]">
+                Preparing the demo campus. The first open takes about a minute, then sign-in works.
+              </p>
+            )}
             {error && <Toast kind="error">{error}</Toast>}
             <Input
               label="Email"
@@ -64,7 +103,7 @@ function LoginForm() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
             />
-            <Button type="submit" disabled={busy} className="w-full">
+            <Button type="submit" disabled={busy || warming} className="w-full">
               {busy ? <Spinner /> : "Sign in"}
             </Button>
           </form>
@@ -80,17 +119,30 @@ function LoginForm() {
         <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)]/60 p-4 text-[11px] leading-relaxed text-[var(--muted)]">
           <p className="font-semibold text-[var(--foreground)]">Demo accounts</p>
           <p className="mt-1">
-            Student · <code>aarav.drone@students.demoit.edu</code> · <code>DemoPass123!</code>
+            Student ·{" "}
+            <button type="button" className="underline" onClick={() => useDemo("aarav.drone@students.demoit.edu")}>
+              aarav.drone@students.demoit.edu
+            </button>
           </p>
           <p>
-            Alumni · <code>vikram.rao@alumni.demoit.edu</code> · <code>DemoPass123!</code>
+            Alumni ·{" "}
+            <button type="button" className="underline" onClick={() => useDemo("vikram.rao@alumni.demoit.edu")}>
+              vikram.rao@alumni.demoit.edu
+            </button>
           </p>
           <p>
-            Institution admin · <code>admin@demoit.edu</code> · <code>DemoPass123!</code>
+            Institution admin ·{" "}
+            <button type="button" className="underline" onClick={() => useDemo("admin@demoit.edu")}>
+              admin@demoit.edu
+            </button>
           </p>
           <p>
-            Super admin · <code>superadmin@alumnimeet.ai</code> · <code>DemoPass123!</code>
+            Super admin ·{" "}
+            <button type="button" className="underline" onClick={() => useDemo("superadmin@alumnimeet.ai")}>
+              superadmin@alumnimeet.ai
+            </button>
           </p>
+          <p className="mt-1">Password for every demo account: DemoPass123!</p>
         </div>
       </div>
     </div>
