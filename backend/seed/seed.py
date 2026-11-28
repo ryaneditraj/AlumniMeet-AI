@@ -18,6 +18,7 @@ import json
 import os
 import random
 import sys
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -337,6 +338,10 @@ def main() -> None:
             print("Seed data already present — nothing to do.")
             return
 
+        # Same campus on every server, so a login on one machine still
+        # finds Aarav's matches on the next.
+        random.seed(9728)
+
         # ------------------------------------------------------------------ #
         # Institutions & reference data
         # ------------------------------------------------------------------ #
@@ -389,12 +394,17 @@ def main() -> None:
         # Admins
         # ------------------------------------------------------------------ #
         def make_user(email, name, role, inst, password="DemoPass123!"):
+            user_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, email.strip().lower()))
             r = db.execute(
                 text(
-                    "INSERT INTO users (institution_id, email, password_hash, "
-                    "full_name, role) VALUES (:i, :e, :p, :n, :r) RETURNING id"
+                    "INSERT INTO users (id, institution_id, email, password_hash, "
+                    "full_name, role) VALUES (CAST(:id AS uuid), :i, :e, :p, :n, :r) "
+                    "RETURNING id"
                 ),
-                {"i": inst, "e": email, "p": hash_password(password), "n": name, "r": role},
+                {
+                    "id": user_id, "i": inst, "e": email,
+                    "p": hash_password(password), "n": name, "r": role,
+                },
             ).first()
             return str(r.id)
 

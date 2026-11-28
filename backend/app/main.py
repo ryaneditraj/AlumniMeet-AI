@@ -94,18 +94,25 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def hold_until_demo_ready(request, call_next):
-        if request.url.path in {"/api/health", "/"} or demo_ready.is_set():
-            return await call_next(request)
-        return JSONResponse(
-            status_code=503,
-            content={
-                "error": {
-                    "code": "STARTING",
-                    "message": "Demo data is still loading. Refresh in a few seconds.",
-                }
-            },
-            headers={"Retry-After": "5"},
-        )
+        # Stay on this instance until its own demo campus is loaded.
+        # A 503 here used to send the browser to a different empty server.
+        if request.url.path not in {"/api/health", "/"} and not demo_ready.is_set():
+            for _ in range(50):
+                if demo_ready.is_set():
+                    break
+                await asyncio.sleep(0.4)
+        if request.url.path not in {"/api/health", "/"} and not demo_ready.is_set():
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "error": {
+                        "code": "STARTING",
+                        "message": "Demo data is still loading. Refresh in a few seconds.",
+                    }
+                },
+                headers={"Retry-After": "3"},
+            )
+        return await call_next(request)
 
     # Routers
     from .modules import (admin, ai, analytics, auth, graph, introductions,
