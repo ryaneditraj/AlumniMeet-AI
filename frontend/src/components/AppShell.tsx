@@ -98,8 +98,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className={cn(
                   "rounded-lg px-3 py-1.5 text-sm transition-colors",
                   pathname === item.href
-                    ? "bg-[var(--surface-2)] text-[var(--foreground)]"
-                    : "text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--surface-2)]/60"
+                    ? "bg-white/10 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]"
+                    : "text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-white/5"
                 )}
               >
                 {item.label}

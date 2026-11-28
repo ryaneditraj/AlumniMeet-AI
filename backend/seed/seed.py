@@ -15,6 +15,7 @@ Idempotent: refuses to double-seed the demo institution.
 from __future__ import annotations
 
 import json
+import os
 import random
 import sys
 from pathlib import Path
@@ -924,6 +925,12 @@ def main() -> None:
             ),
             {"u": drone_student},
         )
+
+        if os.environ.get("SEED_FAST", "").lower() in {"1", "true", "yes"}:
+            print("Fast demo seed — showcase story only.")
+            print("Demo accounts: superadmin@alumnimeet.ai / DemoPass123! (SUPER_ADMIN)")
+            print("             admin@demoit.edu / DemoPass123! (INSTITUTION_ADMIN)")
+            return
 
         # ================================================================== #
         # DEMO EXPANSION — showcase volume for demos (fresh DB only)
