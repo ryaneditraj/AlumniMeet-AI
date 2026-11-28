@@ -79,30 +79,28 @@ def register(payload: RegisterIn, request: Request, db: DbDep):
     if existing:
         raise ConflictError("An account with this email already exists")
 
-    # Institution resolution: super admins create accounts with institution_name;
-    # others must reference an existing institution slug.
+    # Institution resolution. A slug joins an existing campus. A name creates
+    # one (or reuses the same slug) so the first student, alumni, or admin
+    # can stand up a campus. With neither, students and alumni join the
+    # oldest active campus.
     institution_id = None
-    if payload.role != "INSTITUTION_ADMIN" or not payload.institution_name:
-        if payload.institution_slug:
-            inst = db.execute(
-                text("SELECT id FROM institutions WHERE slug = :s AND status='active'"),
-                {"s": payload.institution_slug},
-            ).first()
-            if not inst:
-                raise ValidationAppError(f"Unknown institution '{payload.institution_slug}'")
+    if payload.institution_slug:
+        inst = db.execute(
+            text("SELECT id FROM institutions WHERE slug = :s AND status='active'"),
+            {"s": payload.institution_slug},
+        ).first()
+        if not inst:
+            raise ValidationAppError(f"Unknown institution '{payload.institution_slug}'")
+        institution_id = str(inst.id)
+    elif payload.institution_name:
+        slug = _slugify(payload.institution_name)
+        inst = db.execute(
+            text("SELECT id FROM institutions WHERE slug = :s"),
+            {"s": slug},
+        ).first()
+        if inst:
             institution_id = str(inst.id)
-        elif payload.role in ("STUDENT", "ALUMNI"):
-            # default demo institution if none specified
-            inst = db.execute(
-                text("SELECT id FROM institutions WHERE status='active' ORDER BY created_at LIMIT 1")
-            ).first()
-            if not inst:
-                raise ValidationAppError("No institution available — ask an administrator")
-            institution_id = str(inst.id)
-    if payload.role == "INSTITUTION_ADMIN":
-        if payload.institution_name:
-            # create a new institution and make this user its admin
-            slug = _slugify(payload.institution_name)
+        else:
             row = db.execute(
                 text(
                     "INSERT INTO institutions (name, slug) VALUES (:n, :s) "
@@ -115,8 +113,15 @@ def register(payload: RegisterIn, request: Request, db: DbDep):
                 text("INSERT INTO departments (institution_id, name) VALUES (:i, 'General')"),
                 {"i": institution_id},
             )
-        elif not institution_id:
-            raise ValidationAppError("institution_slug or institution_name required")
+    elif payload.role in ("STUDENT", "ALUMNI"):
+        inst = db.execute(
+            text("SELECT id FROM institutions WHERE status='active' ORDER BY created_at LIMIT 1")
+        ).first()
+        if not inst:
+            raise ValidationAppError("No institution available — ask an administrator")
+        institution_id = str(inst.id)
+    elif payload.role == "INSTITUTION_ADMIN":
+        raise ValidationAppError("institution_slug or institution_name required")
 
     row = db.execute(
         text(

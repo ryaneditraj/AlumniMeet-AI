@@ -29,16 +29,25 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
 html,
 body {
-  background: var(--background);
+  background:
+    radial-gradient(1100px 480px at 8% -12%, rgba(124, 108, 255, 0.22), transparent 58%),
+    radial-gradient(800px 420px at 100% 0%, rgba(79, 209, 197, 0.12), transparent 52%),
+    var(--background);
+  background-attachment: fixed;
   color: var(--foreground);
-  font-family: var(--font-sans), system-ui, sans-serif;
+  font-family: var(--font-outfit), var(--font-sans), system-ui, sans-serif;
   min-height: 100%;
+}
+
+.font-display {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-optical-sizing: auto;
 }
 
 ::selection {

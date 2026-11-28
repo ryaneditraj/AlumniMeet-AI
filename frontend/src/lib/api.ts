@@ -76,6 +76,11 @@ export async function api<T = unknown>(
   };
 
   let res = await doFetch();
+  // A cold server answers 503 while it loads the demo campus. Stay with it.
+  for (let attempt = 0; res.status === 503 && attempt < 15; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    res = await doFetch();
+  }
   if (res.status === 401 && tokens.refresh) {
     if (await tryRefresh()) res = await doFetch();
   }

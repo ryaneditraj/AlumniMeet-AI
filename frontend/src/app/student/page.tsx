@@ -96,8 +96,8 @@ export default function StudentDashboard() {
         {/* Welcome */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold">
-              Welcome back, {user?.full_name?.split(" ")[0]} 👋
+            <h1 className="font-display text-4xl tracking-tight">
+              {user?.full_name?.split(" ")[0]}, your campus is ready.
             </h1>
             <p className="mt-1 text-sm text-[var(--muted)]">
               {user?.institution_name} · Your opportunity network is ready.

@@ -1,10 +1,12 @@
 """Application configuration (server-side only; never exposed to the frontend)."""
+import os
 from functools import lru_cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
+ON_VERCEL = bool(os.environ.get("VERCEL"))
 
 
 class Settings(BaseSettings):
@@ -14,13 +16,15 @@ class Settings(BaseSettings):
     environment: str = "development"
     debug: bool = True
 
-    # Public base URL of the frontend (used in emails / links, if any)
+    # Public base URL of the frontend (used in emails / links, if any).
+    # Extra browser origins are comma-separated in CORS_ORIGINS.
     frontend_url: str = "http://localhost:3000"
+    cors_origins: str = ""
 
     # Database: when DATABASE_URL is unset we bootstrap a local pgserver
-    # (PostgreSQL + pgvector from PyPI) under backend/data/pg.
+    # (PostgreSQL + pgvector from PyPI). Vercel can only write under /tmp.
     database_url: str = ""
-    pg_data_dir: str = str(BACKEND_ROOT / "data" / "pg")
+    pg_data_dir: str = "/tmp/alumnimeet-pg" if ON_VERCEL else str(BACKEND_ROOT / "data" / "pg")
 
     # Auth
     jwt_secret: str = "dev-only-secret-change-me-in-production"
@@ -43,7 +47,7 @@ class Settings(BaseSettings):
     ai_retry_backoff_seconds: float = 0.75
 
     # Uploads (CV etc.)
-    upload_dir: str = str(BACKEND_ROOT / "uploads")
+    upload_dir: str = "/tmp/alumnimeet-uploads" if ON_VERCEL else str(BACKEND_ROOT / "uploads")
     max_upload_mb: int = 10
 
     # Feature flags

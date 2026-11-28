@@ -33,7 +33,7 @@ const FEATURES = [
   {
     icon: "⚙",
     title: "Admin-configurable AI",
-    body: "Bring your own OpenAI-compatible provider — Hack Club, OpenAI or any custom endpoint. Keys are encrypted at rest, masked in the UI, and switchable without touching code.",
+    body: "Bring your own OpenAI-compatible provider — OpenAI, Groq, Gemini, OpenRouter, Mistral, Together, Hack Club, or any custom endpoint. Keys are encrypted at rest, masked in the UI, and switchable without a redeploy.",
   },
 ];
 
@@ -88,54 +88,53 @@ export default function LandingPage() {
           <Badge tone="accent" className="mb-5">
             AI-native institutional opportunity network
           </Badge>
-          <h1 className="max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight sm:text-6xl">
-            Don&rsquo;t just connect people.
-            <br />
-            <span className="bg-gradient-to-r from-[var(--accent)] via-[#a78bfa] to-[var(--accent-2)] bg-clip-text text-transparent">
-              Connect potential to opportunity.
-            </span>
-          </h1>
-          <p className="mt-6 max-w-2xl text-base leading-relaxed text-[var(--muted)] sm:text-lg">
-            AlumniMeet AI understands what students need and what alumni can
-            provide — then discovers meaningful connections, assembles support
-            networks and orchestrates consent-based introductions across your
-            institution.
-          </p>
-          <div className="mt-9 flex flex-wrap gap-3">
-            <LinkButton href="/register" size="lg">
-              Join your institution →
-            </LinkButton>
-            <LinkButton href="/login" variant="secondary" size="lg">
-              Sign in
-            </LinkButton>
-          </div>
-
-          {/* Mini product preview (real UI patterns, not a screenshot) */}
-          <div className="mt-14 grid gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/70 p-5 backdrop-blur sm:grid-cols-3">
-            {[
-              {
-                label: "Student request",
-                text: '"I am launching an agricultural AI drone startup. I need computer vision expertise, manufacturing guidance and funding advice."',
-                tone: "text-[var(--foreground)]",
-              },
-              {
-                label: "Assembled network",
-                text: "4 complementary members · 100% requirement coverage · every rationale grounded in profile signals",
-                tone: "text-[var(--accent-2)]",
-              },
-              {
-                label: "Consent gate",
-                text: "No one is contacted until you confirm — and each member must accept before contact details are shared.",
-                tone: "text-[var(--muted)]",
-              },
-            ].map((c) => (
-              <div key={c.label} className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)]">
-                  {c.label}
-                </p>
-                <p className={`mt-2 text-sm leading-relaxed ${c.tone}`}>{c.text}</p>
+          <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]">
+            <div>
+              <h1 className="font-display max-w-3xl text-5xl leading-[1.02] tracking-tight sm:text-7xl">
+                Don&rsquo;t just connect people.
+                <span className="mt-2 block bg-gradient-to-r from-[#c4b5fd] via-white to-[var(--accent-2)] bg-clip-text text-transparent">
+                  Connect potential to opportunity.
+                </span>
+              </h1>
+              <p className="mt-6 max-w-xl text-base leading-relaxed text-[var(--muted)] sm:text-lg">
+                One sentence from a student. Four alumni, each with a job.
+                Contact stays hidden until both sides agree.
+              </p>
+              <div className="mt-9 flex flex-wrap gap-3">
+                <LinkButton href="/login" size="lg" className="rounded-full px-7 shadow-[0_10px_40px_-12px_rgba(124,108,255,0.8)]">
+                  Open the demo
+                </LinkButton>
+                <LinkButton href="/register" variant="secondary" size="lg" className="rounded-full">
+                  Join an institution
+                </LinkButton>
               </div>
-            ))}
+            </div>
+
+            <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 shadow-[0_30px_80px_-40px_rgba(124,108,255,0.7)] backdrop-blur">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--muted)]">
+                Live match · AgriSight
+              </p>
+              <p className="font-display mt-3 text-2xl leading-snug">
+                “I am launching an agricultural AI drone. I need vision, manufacturing, and funding.”
+              </p>
+              <div className="mt-5 space-y-2">
+                {[
+                  ["Computer vision", "Vikram Rao", "Orbital Systems"],
+                  ["Manufacturing", "Meera Iyer", "Ironbridge"],
+                  ["Funding", "Arjun Mehta", "Crestline Ventures"],
+                  ["Field robotics", "Lakshmi Nair", "AgriSense"],
+                ].map(([slot, name, org]) => (
+                  <div key={slot} className="flex items-center justify-between rounded-2xl border border-white/8 bg-black/20 px-4 py-3">
+                    <div>
+                      <p className="text-sm font-medium">{name}</p>
+                      <p className="text-xs text-[var(--muted)]">{slot} · {org}</p>
+                    </div>
+                    <span className="h-2 w-2 rounded-full bg-[var(--accent-2)]" />
+                  </div>
+                ))}
+              </div>
+              <p className="mt-4 text-xs text-[var(--accent-2)]">4 of 4 requirements covered · consent still required</p>
+            </div>
           </div>
         </div>
       </section>
