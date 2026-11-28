@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
-const BACKEND = process.env.BACKEND_URL || "http://localhost:8000";
+const BACKEND =
+  process.env.BACKEND_URL ||
+  (process.env.VERCEL
+    ? "https://alumnimeet-api-ryaneditraj2-1084s-projects.vercel.app"
+    : "http://localhost:8000");
 
 const nextConfig: NextConfig = {
   async rewrites() {
