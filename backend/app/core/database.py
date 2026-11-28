@@ -7,8 +7,10 @@ a managed PostgreSQL instance instead.
 """
 from __future__ import annotations
 
+import os
 import threading
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Generator
 
 from sqlalchemy import create_engine, text
@@ -32,9 +34,15 @@ def _build_engine() -> Engine:
 
     import pgserver  # local PostgreSQL 16 + pgvector, no system install needed
 
-    data_dir = settings.pg_data_dir
-    from pathlib import Path
+    # Vercel denies prctl(PR_SET_PDEATHSIG). Postgres aborts without this shim.
+    shim = Path(__file__).resolve().parents[2] / "prctl_shim.so"
+    if shim.is_file():
+        current = os.environ.get("LD_PRELOAD", "")
+        shim_path = str(shim)
+        if shim_path not in current.split(":"):
+            os.environ["LD_PRELOAD"] = shim_path if not current else f"{shim_path}:{current}"
 
+    data_dir = settings.pg_data_dir
     Path(data_dir).parent.mkdir(parents=True, exist_ok=True)
     _pg_server = pgserver.get_server(data_dir)
     uri = _pg_server.get_uri()  # postgresql://postgres:@/postgres?host=<datadir>
