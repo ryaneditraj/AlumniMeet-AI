@@ -6,13 +6,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import "./xyflow.css";
 import {
   Background,
-  Controls,
   Handle,
   MarkerType,
   MiniMap,
   Panel,
   Position,
   ReactFlow,
+  useReactFlow,
   type Edge,
   type Node,
   type NodeProps,
@@ -85,11 +85,91 @@ function EntityNode({ data }: NodeProps) {
 
 const nodeTypes = { entity: EntityNode };
 
+const PEOPLE_TYPES = new Set(["STUDENT", "ALUMNI", "PROJECT", "OPPORTUNITY", "COMPANY"]);
+
+const TYPE_ORDER = [
+  "STUDENT",
+  "ALUMNI",
+  "PROJECT",
+  "OPPORTUNITY",
+  "COMPANY",
+  "SKILL",
+  "NEED",
+  "GOAL",
+  "DEPARTMENT",
+  "INDUSTRY",
+  "USER",
+];
+
+/** One cluster per entity type, gridded so nodes do not sit on top of each other. */
+function spreadLayout(nodes: ApiNode[]): Map<string, { x: number; y: number }> {
+  const byType = new Map<string, ApiNode[]>();
+  for (const node of nodes) {
+    const list = byType.get(node.type) ?? [];
+    list.push(node);
+    byType.set(node.type, list);
+  }
+  const types = [
+    ...TYPE_ORDER.filter((type) => byType.has(type)),
+    ...[...byType.keys()].filter((type) => !TYPE_ORDER.includes(type)),
+  ];
+  const positions = new Map<string, { x: number; y: number }>();
+  let cursorY = 0;
+  for (const type of types) {
+    const members = [...(byType.get(type) ?? [])].sort((a, b) => a.label.localeCompare(b.label));
+    const cols = Math.max(1, Math.ceil(Math.sqrt(members.length)));
+    const gap = 260;
+    members.forEach((node, index) => {
+      positions.set(node.id, {
+        x: (index % cols) * gap,
+        y: cursorY + Math.floor(index / cols) * gap,
+      });
+    });
+    cursorY += Math.ceil(members.length / cols) * gap + 320;
+  }
+  return positions;
+}
+
+function ZoomBar() {
+  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  return (
+    <Panel position="bottom-left">
+      <div className="flex items-center gap-1 rounded-2xl border border-white/10 bg-[#0c1222]/95 p-1.5 shadow-xl backdrop-blur">
+        <button
+          type="button"
+          className="grid h-11 w-11 place-items-center rounded-xl text-lg text-white hover:bg-white/10"
+          onClick={() => zoomIn({ duration: 180 })}
+          aria-label="Zoom in"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          className="grid h-11 w-11 place-items-center rounded-xl text-lg text-white hover:bg-white/10"
+          onClick={() => zoomOut({ duration: 180 })}
+          aria-label="Zoom out"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className="h-11 rounded-xl px-3 text-sm text-white hover:bg-white/10"
+          onClick={() => fitView({ padding: 0.18, duration: 280 })}
+        >
+          Fit
+        </button>
+        <span className="px-2 text-[11px] text-[var(--muted)]">Scroll or pinch to zoom</span>
+      </div>
+    </Panel>
+  );
+}
+
 export default function GraphPage() {
   const [data, setData] = useState<GraphData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [peopleOnly, setPeopleOnly] = useState(true);
   const [activeRel, setActiveRel] = useState<string[]>([]);
   const [selected, setSelected] = useState<ApiNode | null>(null);
   const [detail, setDetail] = useState<{ nodes: ApiNode[]; edges: ApiEdge[] } | null>(null);
@@ -133,42 +213,41 @@ export default function GraphPage() {
     }
   }
 
+  const view = useMemo(() => {
+    const focused = Boolean(selected && detail);
+    let nodes = focused ? detail!.nodes : data?.nodes ?? [];
+    let edges = focused ? detail!.edges : data?.edges ?? [];
+    if (!focused && peopleOnly) {
+      nodes = nodes.filter((node) => PEOPLE_TYPES.has(node.type));
+      const ids = new Set(nodes.map((node) => node.id));
+      edges = edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target));
+    }
+    return { nodes, edges, focused };
+  }, [data, detail, peopleOnly, selected]);
+
   const flowNodes: Node[] = useMemo(() => {
-    const source = selected && detail ? detail.nodes : data?.nodes ?? [];
-    return source.map((n) => ({
+    const positions = spreadLayout(view.nodes);
+    return view.nodes.map((n) => ({
       id: n.id,
       type: "entity",
-      position: layoutPosition(n.id),
+      position: positions.get(n.id) ?? { x: 0, y: 0 },
       data: { label: n.label, sublabel: n.sublabel, type: n.type },
     }));
-  }, [data, detail, selected]);
+  }, [view]);
 
   const flowEdges: Edge[] = useMemo(() => {
-    const source = selected && detail ? detail.edges : data?.edges ?? [];
-    return source.map((e) => ({
+    return view.edges.map((e) => ({
       id: e.id,
       source: e.source,
       target: e.target,
-      label: e.rel_type.replace(/_/g, " "),
+      label: view.focused ? e.rel_type.replace(/_/g, " ") : undefined,
       labelBgStyle: { fill: "#0c1222" },
       labelStyle: { fill: "#8b97ad", fontSize: 10 },
-      style: { stroke: "#2a3a5c", strokeWidth: 1.5 },
-      markerEnd: { type: MarkerType.ArrowClosed, color: "#2a3a5c" },
-      animated: e.verification === "verified",
+      style: { stroke: "#3d4f73", strokeWidth: view.focused ? 1.6 : 1 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: "#3d4f73" },
+      animated: view.focused && e.verification === "verified",
     }));
-  }, [data, detail, selected]);
-
-  /* Deterministic radial layout (no physics drift, stable across renders) */
-  function layoutPosition(id: string): { x: number; y: number } {
-    let hash = 0;
-    for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
-    const angle = ((hash % 3600) / 3600) * Math.PI * 2;
-    const ring = 160 + (Math.abs(hash) % 3) * 130;
-    return {
-      x: 500 + Math.cos(angle) * ring - 80,
-      y: 350 + Math.sin(angle) * ring - 30,
-    };
-  }
+  }, [view]);
 
   const relFilter = (rel: string) => {
     const next = activeRel.includes(rel)
@@ -193,6 +272,13 @@ export default function GraphPage() {
             </p>
           </div>
           <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant={peopleOnly ? "secondary" : "ghost"}
+              onClick={() => setPeopleOnly((value) => !value)}
+            >
+              {peopleOnly ? "People only" : "Showing everything"}
+            </Button>
             <Button
               size="sm"
               variant={selected ? "secondary" : "ghost"}
@@ -265,7 +351,7 @@ export default function GraphPage() {
         )}
 
         <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-          <div className="h-[600px] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+          <div className="graph-stage h-[min(78vh,860px)] min-h-[560px] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
             {loading ? (
               <div className="grid h-full place-items-center">
                 <Spinner className="text-[var(--accent)]" />
@@ -276,18 +362,23 @@ export default function GraphPage() {
                 edges={flowEdges}
                 nodeTypes={nodeTypes}
                 onNodeClick={(_, node) => {
-                  const found = (selected && detail ? detail.nodes : data?.nodes ?? []).find(
-                    (n) => n.id === node.id
-                  );
+                  const found = view.nodes.find((n) => n.id === node.id);
                   if (found) selectNode(found);
                 }}
                 fitView
-                minZoom={0.2}
-                maxZoom={2}
+                fitViewOptions={{ padding: 0.18 }}
+                minZoom={0.08}
+                maxZoom={3.5}
+                zoomOnScroll
+                zoomOnPinch
+                zoomOnDoubleClick
+                panOnScroll={false}
+                preventScrolling
+                nodesConnectable={false}
                 proOptions={{ hideAttribution: true }}
               >
-                <Background gap={22} color="#1e2a45" />
-                <Controls />
+                <Background gap={28} color="#1e2a45" />
+                <ZoomBar />
                 <MiniMap
                   bgColor="#0c1222"
                   nodeColor={(n) =>
@@ -370,9 +461,9 @@ export default function GraphPage() {
               <Card>
                 <h2 className="font-semibold">Explore</h2>
                 <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">
-                  Click any node to expand its relationships. Use the filter chips
-                  above to focus on a relationship type. Zoom with scroll, pan by
-                  dragging.
+                  Scroll, pinch, or use + and − to zoom. Drag to pan. Click a person
+                  to open just their neighborhood. People only hides skills so the
+                  campus is readable on a projector.
                 </p>
                 <div className="mt-4 space-y-2">
                   <p className="text-[11px] uppercase tracking-wider text-[var(--muted)]">
