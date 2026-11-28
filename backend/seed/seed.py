@@ -166,6 +166,164 @@ def slug(name: str) -> str:
     return "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-")
 
 
+def _fill_showcase(db, inst, drone, cyber, alumni, student_ids) -> None:
+    """A few matches, two networks, and a short introduction list.
+
+    Enough that every screen has something to open. Not a second campus.
+    """
+    from app.services.ai.service import ai_service
+    from app.services.matching.engine import MatchRequest, MatchingEngine
+    from app.services.network_assembly.engine import network_assembly_engine
+
+    engine = MatchingEngine()
+    stories = [
+        (drone, "I am launching an agricultural AI drone startup. I need computer "
+         "vision expertise, manufacturing guidance and funding advice."),
+        (cyber, "I want a cybersecurity mentor to help me become a security analyst."),
+    ]
+    for sid, raw in stories:
+        intent, _ = ai_service.extract_student_intent(
+            db, raw, user_id=sid, institution_id=inst
+        )
+        existing = db.execute(
+            text(
+                """
+                SELECT id::text FROM student_requests
+                WHERE student_id = CAST(:u AS uuid)
+                ORDER BY created_at LIMIT 1
+                """
+            ),
+            {"u": sid},
+        ).scalar()
+        request_id = existing
+        if not request_id:
+            row = db.execute(
+                text(
+                    """
+                    INSERT INTO student_requests
+                      (institution_id, student_id, raw_text, intent, mode, status)
+                    VALUES (:i, CAST(:u AS uuid), :t, :n, 'local', 'confirmed')
+                    RETURNING id::text
+                    """
+                ),
+                {"i": inst, "u": sid, "t": raw, "n": json.dumps(intent.model_dump())},
+            ).first()
+            request_id = row.id
+        candidates = engine.match(
+            db,
+            MatchRequest(
+                direction="student_to_alumni",
+                subject_id=sid,
+                institution_id=inst,
+                intent=intent,
+                raw_text=raw,
+            ),
+            top_n=4,
+            user_id=sid,
+        )
+        for cand in candidates:
+            db.execute(
+                text(
+                    """
+                    INSERT INTO recommendations
+                      (institution_id, request_id, direction, subject_id, candidate_id,
+                       score, score_breakdown, explanation, signals)
+                    VALUES (:i, CAST(:r AS uuid), 'student_to_alumni',
+                            CAST(:s AS uuid), CAST(:c AS uuid), :sc, :sb, :ex, :sg)
+                    ON CONFLICT (request_id, candidate_id) DO NOTHING
+                    """
+                ),
+                {
+                    "i": inst, "r": request_id, "s": sid, "c": cand.user_id,
+                    "sc": cand.score, "sb": json.dumps(cand.breakdown),
+                    "ex": " ".join(cand.signals[:2]) or f"Relevant to {cand.name}'s profile.",
+                    "sg": json.dumps(cand.signals),
+                },
+            )
+        net = network_assembly_engine.assemble(
+            db, subject_id=sid, institution_id=inst, intent=intent,
+            raw_text=raw, max_members=4,
+        )
+        data = net.to_dict()
+        nrow = db.execute(
+            text(
+                """
+                INSERT INTO support_networks
+                  (institution_id, request_id, student_id, title, summary,
+                   requirements, coverage_pct, created_by_mode, status)
+                VALUES (:i, CAST(:r AS uuid), CAST(:s AS uuid), :t, :sum,
+                        :req, :cov, :mode, 'proposed')
+                RETURNING id
+                """
+            ),
+            {
+                "i": inst, "r": request_id, "s": sid,
+                "t": data["title"], "sum": data["summary"],
+                "req": json.dumps(data["requirements"]),
+                "cov": data["coverage_pct"], "mode": data["mode"],
+            },
+        ).first()
+        for member in data["members"]:
+            db.execute(
+                text(
+                    """
+                    INSERT INTO support_network_members
+                      (network_id, member_id, role, rationale, contribution, score)
+                    VALUES (:n, CAST(:m AS uuid), :role, :rat, :con, :score)
+                    ON CONFLICT DO NOTHING
+                    """
+                ),
+                {
+                    "n": str(nrow.id), "m": member["user_id"], "role": member["role"],
+                    "rat": member["rationale"], "con": member["contribution"],
+                    "score": member["score"],
+                },
+            )
+
+    extras = [s for s in student_ids if s not in {drone, cyber}]
+    intros = [
+        (drone, alumni["Vikram Rao"], "pending", None,
+         "Could we talk about the vision model for AgriSight?"),
+        (drone, alumni["Meera Iyer"], "pending", None,
+         "Would you look at how we might manufacture the airframe?"),
+        (extras[0] if extras else cyber, alumni["Arjun Mehta"], "more_info_requested",
+         "Happy to look — what have you built so far?",
+         "I am preparing a seed pitch and would value your notes."),
+        (extras[1] if len(extras) > 1 else cyber, alumni["Anika Bose"], "declined",
+         "I am at capacity this month.",
+         "Could you review my security lab write-up?"),
+    ]
+    for requester, target, status, response, message in intros:
+        if requester == target:
+            continue
+        db.execute(
+            text(
+                """
+                INSERT INTO introductions
+                  (institution_id, requester_id, target_id, message, context,
+                   status, response_message, responded_at)
+                VALUES (:i, CAST(:r AS uuid), CAST(:t AS uuid), :m, '{}'::jsonb,
+                        :st, :resp, CASE WHEN :st = 'pending' THEN NULL ELSE now() END)
+                """
+            ),
+            {
+                "i": inst, "r": requester, "t": target, "m": message,
+                "st": status, "resp": response,
+            },
+        )
+        if status == "pending":
+            db.execute(
+                text(
+                    """
+                    INSERT INTO notifications (user_id, type, title, body, link)
+                    VALUES (CAST(:u AS uuid), 'introduction', 'New introduction request',
+                            :b, '/introductions')
+                    """
+                ),
+                {"u": target, "b": message},
+            )
+
+
 def main() -> None:
     engine = get_engine()
     init_pgvector(engine)
@@ -482,8 +640,12 @@ def main() -> None:
         for spec in SCENARIO_ALUMNI:
             scenario_alumni_ids[spec["name"]] = create_alumni(spec, 0)
 
-        # remaining alumni (50 total → 44 more)
-        for i in range(44):
+        # Curated demo (SEED_FAST) keeps a small bench around the named story.
+        # The full seed still builds the larger campus for local exploration.
+        curated = os.environ.get("SEED_FAST", "").lower() in {"1", "true", "yes"}
+
+        # remaining alumni (50 total → 44 more; 6 more when curated)
+        for i in range(6 if curated else 44):
             name = f"{random.choice(FIRST_NAMES)} {random.choice(LAST_NAMES)}"
             dept = random.choice(DEPARTMENTS)
             grad = random.randint(2005, 2022)
@@ -610,8 +772,8 @@ def main() -> None:
                        {"need": "cybersecurity mentorship"})
         student_ids.append(cyber_student)
 
-        # --- Remaining students (100 total → 98 more) ---
-        for i in range(98):
+        # --- Remaining students (100 total → 98 more; 8 more when curated) ---
+        for i in range(8 if curated else 98):
             name = f"{random.choice(FIRST_NAMES)} {random.choice(LAST_NAMES)}"
             dept = random.choice(DEPARTMENTS)
             uid = make_user(email_for(name, 1000 + i), name, "STUDENT", demo_inst)
@@ -665,13 +827,13 @@ def main() -> None:
             student_ids.append(uid)
 
         # KNOWS edges among alumni (professional network)
-        for _ in range(60):
+        for _ in range(8 if curated else 60):
             a, b = random.sample(alumni_ids, 2)
             add_graph_edge(demo_inst, "ALUMNI", a, "KNOWS", "ALUMNI", b, {},
                            verification="unverified")
 
         # A few MENTORED history edges (verified outcomes)
-        for s in random.sample(student_ids, 10):
+        for s in random.sample(student_ids, 4 if curated else 10):
             a = random.choice(alumni_ids)
             add_graph_edge(demo_inst, "ALUMNI", a, "MENTORED", "STUDENT", s,
                            {"status": "historical"}, verification="verified",
@@ -926,8 +1088,12 @@ def main() -> None:
             {"u": drone_student},
         )
 
+        _fill_showcase(
+            db, demo_inst, drone_student, cyber_student, scenario_alumni_ids, student_ids
+        )
+
         if os.environ.get("SEED_FAST", "").lower() in {"1", "true", "yes"}:
-            print("Fast demo seed — showcase story only.")
+            print("Curated demo seed — named story plus a small bench.")
             print("Demo accounts: superadmin@alumnimeet.ai / DemoPass123! (SUPER_ADMIN)")
             print("             admin@demoit.edu / DemoPass123! (INSTITUTION_ADMIN)")
             return
